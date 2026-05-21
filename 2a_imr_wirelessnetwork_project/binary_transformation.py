@@ -1,3 +1,5 @@
+import numpy as np
+import math
 """ Apply the Cesar transformation to the ASCII input to perform (trivial) decoding 
 """ 
 def cesarDecode(userIdent,messEnc): 

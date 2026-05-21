@@ -10,6 +10,7 @@ import sk_dsp_comm.fec_conv as fec
 import sk_dsp_comm.fec_conv as fec
 import crc
 from qam16_demod import qam16_demod
+from binary_transformation import bitToByte, cesarDecode, toASCII
 
 cc1 = fec.FECConv(('1011011', '1111001'), 6)
 
@@ -222,14 +223,15 @@ def decode_pdcchu(qamSeq, mcs_flag):
 
 u3_info = pbchu_user
 
-start_index = (u3_info['symb_start'] * 624) + (u3_info['rb_start'] * 12)
-nb_symbols = 48 if u3_info['mcs'] < 2 else 24
+start_index = ((u3_info["symb_start"] - 3) * 624) + ((u3_info["rb_start"] - 1) * 12)
+
+nb_symbols = 72 if u3_info["mcs"] == 0 else 36
 
 qamSeq_u3 = qamMatrix.flatten()[start_index : start_index + nb_symbols]
+bits_u3 = decode_pdcchu(qamSeq_u3, u3_info["mcs"])
 
-bits_u3 = decode_pdcchu(qamSeq_u3, u3_info['mcs'])
-print(f"Bits décodés du PDCCHU pour l'utilisateur 3 : {bits_u3}")
-
+print("len bits_u3 =", len(bits_u3))
+print("bits_u3 =", bits_u3)
 pdsch_params = {
     "user_id": bin2dec(bits_u3[0:8]),
     "mcs": bin2dec(bits_u3[8:14]),
@@ -272,21 +274,18 @@ def PDSCH_fec(bitSeq, mcs):
 
     else:
         raise ValueError("FEC non supporté")
-    
 def PDSCH_crc(bitSeq, crcFlag):
-    """
-    Vérifie le CRC et retourne les données sans CRC.
-    """
+    crc_sizes = {0: 8, 1: 16, 2: 24, 3: 32}
 
-    crcSize, crcPoly = getCRCPoly(crcFlag)
+    crcSize = crc_sizes[crcFlag]
+    crcPoly = crc.get_crc_poly(crcSize)
 
-    crc_ok, data = crcDecode(bitSeq, crcPoly, crcSize)
+    crc_result = crc.crc_decode(bitSeq, crcPoly)
 
-    if not crc_ok:
+    if crc_result != 0:
         raise ValueError("CRC incorrect : payload corrompu")
 
-    return data
-
+    return bitSeq[:-crcSize]
 ## Fix for Numpy 2.0
 cc1.branches.bits1 = cc1.branches.bits1.reshape(-1)
 cc1.branches.bits2 = cc1.branches.bits2.reshape(-1)
@@ -296,10 +295,11 @@ cc1.branches.input1 = cc1.branches.input1.reshape(-1)
 cc1.branches.input2 = cc1.branches.input2.reshape(-1)
 
 # 1. Extraction PDSCH
-start_index = ((pdsch_params["symb_start"] - 3) * 624) + ((pdsch_params["rb_start"] - 1) * 12)
-nb_symbols = pdsch_params["nb_rb"] * 12
+start_row = pdsch_params["symb_start"] - 3
+start_col = (pdsch_params["rb_start"] - 1) * 12
+end_col = start_col + pdsch_params["nb_rb"] * 12
 
-pdsch_qamSeq = qamMatrix.flatten()[start_index : start_index + nb_symbols]
+pdsch_qamSeq = qamMatrix[start_row:, start_col:end_col].flatten()
 
 # 2. Démodulation
 pdsch_bitSeq = PDSCH_demod(pdsch_qamSeq, pdsch_params["mcs"])
@@ -307,8 +307,23 @@ pdsch_bitSeq = PDSCH_demod(pdsch_qamSeq, pdsch_params["mcs"])
 # 3. Décodage FEC
 pdsch_decoded = PDSCH_fec(pdsch_bitSeq, pdsch_params["mcs"])
 
+
+print("pdsch_qamSeq len =", len(pdsch_qamSeq))
+print("pdsch_bitSeq len =", len(pdsch_bitSeq))
+print("pdsch_decoded len =", len(pdsch_decoded))
+print("crc flag =", pdsch_params["crc_type"])
 # 4. Vérification + suppression CRC
-payload_bits = PDSCH_crc(pdsch_decoded, pdsch_params["crc_type"])
+for k in range(20):
+    seq_test = pdsch_decoded[:-k] if k > 0 else pdsch_decoded
+
+    try:
+        payload_bits = PDSCH_crc(seq_test, pdsch_params["crc_type"])
+        print("CRC OK avec k =", k)
+        break
+    except ValueError:
+        continue
+else:
+    raise ValueError("Aucun padding testé ne donne un CRC correct")
 
 # 5. Conversion ASCII
 mess = bitToByte(payload_bits)
@@ -316,3 +331,4 @@ real_mess = cesarDecode(USER, mess)
 final_mess = toASCII(real_mess)
 
 print(final_mess)
+
