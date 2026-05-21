@@ -143,7 +143,6 @@ print(len(bitDec))
 pbch_size = 48 + (48 * nb_users)
 print("PBCH total : ", pbch_size)
 
-# Tu obtiens ici 816 bits
 pbch_size = 48 * (1 + nb_users)
 
 qamStream = qamMatrix.flatten()
@@ -183,7 +182,7 @@ for u in range(nb_users):
         
 
 #affiche tous les pbchu
-print("pbchu 3", pbchu_user)
+print("pbchu", pbchu_user)
 
 
 def qpsk_demod(qamSeq):
@@ -221,14 +220,14 @@ def decode_pdcchu(qamSeq, mcs_flag):
     return bits_decoded
 
 
-u3_info = pbchu_user
+u_info = pbchu_user
 
-start_index = ((u3_info["symb_start"] - 3) * 624) + ((u3_info["rb_start"] - 1) * 12)
+start_index = ((u_info["symb_start"] - 3) * 624) + ((u_info["rb_start"] - 1) * 12)
 
-nb_symbols = 72 if u3_info["mcs"] == 0 else 36
+nb_symbols = 72 if u_info["mcs"] == 0 else 36
 
-qamSeq_u3 = qamMatrix.flatten()[start_index : start_index + nb_symbols]
-bits_u3 = decode_pdcchu(qamSeq_u3, u3_info["mcs"])
+qamSeq_u = qamMatrix.flatten()[start_index : start_index + nb_symbols]
+bits_u3 = decode_pdcchu(qamSeq_u, u_info["mcs"])
 
 print("len bits_u3 =", len(bits_u3))
 print("bits_u3 =", bits_u3)
